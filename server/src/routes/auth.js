@@ -40,13 +40,16 @@ export const routes = [
     const { oldPassword, newPassword } = body;
     if (!newPassword || String(newPassword).length < 6) throw new HttpError(400, 'New password must be at least 6 characters');
     if (newPassword === user.badgeId) throw new HttpError(400, 'Choose a password different from your Badge ID');
-    const key = `${ip}|pw|${user.id}`;
-    loginGuard.check(key);
-    if (!(await verifyPassword(user, oldPassword))) {
-      loginGuard.fail(key);
-      throw new HttpError(400, 'Current password is wrong');
+    // Right after login the user is forced to choose a password: they just proved the old one, so it is not asked again
+    if (!user.mustChangePassword) {
+      const key = `${ip}|pw|${user.id}`;
+      loginGuard.check(key);
+      if (!(await verifyPassword(user, oldPassword))) {
+        loginGuard.fail(key);
+        throw new HttpError(400, 'Current password is wrong');
+      }
+      loginGuard.ok(key);
     }
-    loginGuard.ok(key);
     const passwordHash = await hashPassword(newPassword);
     const tokenVersion = (user.tokenVersion || 0) + 1; // signs out every other device
     await col('users').updateOne({ _id: user.id }, { $set: { passwordHash, mustChangePassword: false, tokenVersion } });
